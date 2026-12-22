@@ -160,8 +160,50 @@ describe Arrow::Schema do
     s1.size.should eq(2)
     s1.index_of("val").should eq(1)
 
-    expect_raises(Arrow::IndexOutOfBoundsError) { s1[-1] }
+    s1[-1].should eq(Field.new("val", DataType.float64))
+    expect_raises(Arrow::IndexOutOfBoundsError) { s1[-100] }
+    expect_raises(Arrow::IndexOutOfBoundsError) { s1[100] }
     expect_raises(Arrow::IndexOutOfBoundsError) { s1[2] }
+  end
+
+  it "implements Indexable(Field) with String name overloads and preserved Schema#hash" do
+    f0 = Field.new("id", DataType.int64, nullable: false)
+    f1 = Field.new("region", DataType.utf8_view, nullable: true)
+    f2 = Field.new("amount", DataType.float64, nullable: false)
+    schema = Schema.new([f0, f1, f2])
+
+    schema.should be_a(Indexable(Field))
+
+    names = [] of String
+    schema.each { |f| names << f.name }
+    names.should eq(["id", "region", "amount"])
+    schema.map(&.name).should eq(["id", "region", "amount"])
+
+    # Positive, negative, Int64, and []? indexing
+    schema[0].should eq(f0)
+    schema[-1].should eq(f2)
+    schema[-3].should eq(f0)
+    schema[1_i64].should eq(f1)
+    schema[-2_i64].should eq(f1)
+    schema[2]?.should eq(f2)
+    schema[-1]?.should eq(f2)
+    schema[3]?.should be_nil
+    schema[-4]?.should be_nil
+    expect_raises(Arrow::IndexOutOfBoundsError) { schema[3_i64] }
+    expect_raises(Arrow::IndexOutOfBoundsError) { schema[-4_i64] }
+
+    # String name overloads for index / includes? plus Field overloads
+    schema.index("region").should eq(1)
+    schema.index("missing").should be_nil
+    schema.includes?("amount").should be_true
+    schema.includes?("missing").should be_false
+    schema.index(f1).should eq(1)
+    schema.includes?(f2).should be_true
+
+    # Schema#hash matches fields hash (value semantics preserved)
+    schema2 = Schema.new([f0, f1, f2])
+    schema.hash.should eq(schema2.hash)
+    schema.hash.should eq([f0, f1, f2].hash)
   end
 
   it "defaults Interval DataType unit to MonthDayNano and validates dictionary index types" do

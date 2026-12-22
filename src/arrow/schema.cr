@@ -59,6 +59,8 @@ module Arrow
 
   # Immutable columnar schema with O(1) field lookup by name.
   class Schema
+    include Indexable(Field)
+
     getter fields : Array(Field)
     getter metadata : Hash(String, String)?
 
@@ -80,11 +82,21 @@ module Arrow
       @fields.empty?
     end
 
-    def [](index : Int32) : Field
-      if index < 0 || index >= @fields.size
-        raise IndexOutOfBoundsError.new("Field index #{index} out of bounds for schema width #{@fields.size}")
-      end
-      @fields[index]
+    @[AlwaysInline]
+    def unsafe_fetch(index : Int) : Field
+      @fields.unsafe_fetch(index)
+    end
+
+    def [](index : Int) : Field
+      fetch(index) { raise IndexOutOfBoundsError.new("Field index #{index} out of bounds for schema of size #{@fields.size}") }
+    end
+
+    def index(name : String) : Int32?
+      index_of?(name)
+    end
+
+    def includes?(name : String) : Bool
+      !index_of?(name).nil?
     end
 
     def field(name : String) : Field
