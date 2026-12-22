@@ -77,6 +77,9 @@ module Arrow
       @keys_sorted : Bool = false,
       @interval_unit : IntervalUnit? = nil,
     )
+      if @kind.interval? && @interval_unit.nil?
+        @interval_unit = IntervalUnit::MonthDayNano
+      end
     end
 
     def self.null : DataType
@@ -169,6 +172,9 @@ module Arrow
       index_type : DataType = DataType.int32,
       value_type : DataType = DataType.utf8_view,
     ) : DataType
+      unless index_type.integer?
+        raise ArgumentError.new("Dictionary index type must be an integer type, got #{index_type}")
+      end
       new(TypeKind::Dictionary, child_types: [index_type, value_type])
     end
 

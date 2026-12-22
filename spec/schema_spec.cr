@@ -136,4 +136,42 @@ describe Arrow::Schema do
 
     expect_raises(Arrow::IndexOutOfBoundsError) { schema.project([5]) }
   end
+
+  it "maintains hash/== contract for Field and Schema, isolates fields array, and guards negative indices" do
+    f1 = Field.new("id", DataType.int64, nullable: false, qualifier: "t", metadata: {"a" => "1"})
+    f2 = Field.new("id", DataType.int64, nullable: false, qualifier: "t", metadata: {"b" => "2"})
+    f1.should eq(f2)
+    f1.hash.should eq(f2.hash)
+
+    set = Set{f1}
+    set.includes?(f2).should be_true
+
+    fields = [f1, Field.new("val", DataType.float64)]
+    s1 = Schema.new(fields)
+    s2 = Schema.new([f2, Field.new("val", DataType.float64)])
+    s1.should eq(s2)
+    s1.hash.should eq(s2.hash)
+
+    schema_map = {s1 => "ok"}
+    schema_map[s2].should eq("ok")
+
+    # Mutating caller's array does not affect Schema
+    fields.clear
+    s1.size.should eq(2)
+    s1.index_of("val").should eq(1)
+
+    expect_raises(Arrow::IndexOutOfBoundsError) { s1[-1] }
+    expect_raises(Arrow::IndexOutOfBoundsError) { s1[2] }
+  end
+
+  it "defaults Interval DataType unit to MonthDayNano and validates dictionary index types" do
+    raw_interval = DataType.new(TypeKind::Interval)
+    raw_interval.should eq(DataType.interval(IntervalUnit::MonthDayNano))
+    raw_interval.hash.should eq(DataType.interval(IntervalUnit::MonthDayNano).hash)
+    raw_interval.interval_unit.should eq(IntervalUnit::MonthDayNano)
+
+    DataType.dictionary(DataType.uint16, DataType.utf8_view).dict_index_type.should eq(DataType.uint16)
+    expect_raises(ArgumentError) { DataType.dictionary(DataType.utf8_view, DataType.int64) }
+    expect_raises(ArgumentError) { DataType.dictionary(DataType.float64, DataType.utf8_view) }
+  end
 end

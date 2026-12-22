@@ -43,6 +43,14 @@ module Arrow
         @qualifier == other.qualifier
     end
 
+    def hash(hasher)
+      hasher = @name.hash(hasher)
+      hasher = @data_type.hash(hasher)
+      hasher = @nullable.hash(hasher)
+      hasher = @qualifier.hash(hasher)
+      hasher
+    end
+
     def to_s(io : IO) : Nil
       io << qualified_name << ": " << @data_type
       io << '?' if @nullable
@@ -56,7 +64,8 @@ module Arrow
 
     @index_by_name : Hash(String, Int32)
 
-    def initialize(@fields : Array(Field), @metadata : Hash(String, String)? = nil)
+    def initialize(fields : Array(Field), @metadata : Hash(String, String)? = nil)
+      @fields = fields.dup
       @index_by_name = Hash(String, Int32).new(initial_capacity: @fields.size)
       @fields.each_with_index do |field, idx|
         @index_by_name[field.name] ||= idx
@@ -72,6 +81,9 @@ module Arrow
     end
 
     def [](index : Int32) : Field
+      if index < 0 || index >= @fields.size
+        raise IndexOutOfBoundsError.new("Field index #{index} out of bounds for schema width #{@fields.size}")
+      end
       @fields[index]
     end
 
@@ -104,6 +116,10 @@ module Arrow
 
     def ==(other : Schema) : Bool
       @fields == other.fields
+    end
+
+    def hash(hasher)
+      @fields.hash(hasher)
     end
 
     def to_s(io : IO) : Nil
