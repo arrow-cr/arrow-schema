@@ -1,0 +1,17 @@
+name: arrow-schema
+version: 0.1.0
+
+authors:
+  - Stephen Belanger
+
+description: |
+  Apache Arrow logical data types (`Arrow::DataType`), fields (`Arrow::Field`),
+  and schemas (`Arrow::Schema`) for Crystal.
+
+dependencies:
+  arrow-buffer:
+    github: arrow-cr/arrow-buffer
+    branch: main
+
+crystal: '>= 1.22.0'
+license: MIT
