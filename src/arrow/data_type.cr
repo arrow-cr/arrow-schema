@@ -55,95 +55,228 @@ module Arrow
   end
 
   # Arrow-compatible logical data type descriptor.
+  #
+  # Compact 16-byte representation (`@packed : UInt64` + `@extra : Extra?`):
+  # primitive, temporal (without timezone), decimal, and interval types require
+  # zero heap allocations and compare in 2 CPU instructions.
   struct DataType
-    getter kind : TypeKind
-    getter time_unit : TimeUnit?
-    getter timezone : String?
-    getter child_types : Array(DataType)?
-    getter child_names : Array(String)?
-    getter precision : UInt8?
-    getter scale : Int8?
-    getter? keys_sorted : Bool
-    getter interval_unit : IntervalUnit?
+    private FLAG_KEYS_SORTED   = 0x01_u8
+    private FLAG_TIME_UNIT     = 0x02_u8
+    private FLAG_PRECISION     = 0x04_u8
+    private FLAG_SCALE         = 0x08_u8
+    private FLAG_INTERVAL_UNIT = 0x10_u8
 
-    def initialize(
-      @kind : TypeKind,
-      @time_unit : TimeUnit? = nil,
-      @timezone : String? = nil,
-      @child_types : Array(DataType)? = nil,
-      @child_names : Array(String)? = nil,
-      @precision : UInt8? = nil,
-      @scale : Int8? = nil,
-      @keys_sorted : Bool = false,
-      @interval_unit : IntervalUnit? = nil,
-    )
-      if @kind.interval? && @interval_unit.nil?
-        @interval_unit = IntervalUnit::MonthDayNano
+    class Extra
+      getter timezone : String?
+      getter child_types : Array(DataType)?
+      getter child_names : Array(String)?
+
+      def initialize(
+        @timezone : String? = nil,
+        @child_types : Array(DataType)? = nil,
+        @child_names : Array(String)? = nil,
+      )
+      end
+
+      def ==(other : Extra) : Bool
+        return true if same?(other)
+        @timezone == other.timezone &&
+          @child_types == other.child_types &&
+          @child_names == other.child_names
+      end
+
+      def hash(hasher)
+        hasher = @timezone.hash(hasher)
+        if ct = @child_types
+          ct.each { |child| hasher = child.hash(hasher) }
+        end
+        if cn = @child_names
+          cn.each { |name| hasher = name.hash(hasher) }
+        end
+        hasher
       end
     end
 
+    protected getter packed : UInt64
+    protected getter extra : Extra?
+
+    def initialize(
+      kind : TypeKind,
+      time_unit : TimeUnit? = nil,
+      timezone : String? = nil,
+      child_types : Array(DataType)? = nil,
+      child_names : Array(String)? = nil,
+      precision : UInt8? = nil,
+      scale : Int8? = nil,
+      keys_sorted : Bool = false,
+      interval_unit : IntervalUnit? = nil,
+    )
+      if kind.interval? && interval_unit.nil?
+        interval_unit = IntervalUnit::MonthDayNano
+      end
+
+      flags = keys_sorted ? FLAG_KEYS_SORTED : 0_u8
+      tu_raw = 0_u8
+      if tu = time_unit
+        flags |= FLAG_TIME_UNIT
+        tu_raw = tu.value
+      end
+      prec_raw = 0_u8
+      if p = precision
+        flags |= FLAG_PRECISION
+        prec_raw = p
+      end
+      scale_raw = 0_u8
+      if s = scale
+        flags |= FLAG_SCALE
+        scale_raw = s.to_u8!
+      end
+      iu_raw = 0_u8
+      if iu = interval_unit
+        flags |= FLAG_INTERVAL_UNIT
+        iu_raw = iu.value
+      end
+
+      @packed = kind.value.to_u64 |
+                (flags.to_u64 << 8) |
+                (tu_raw.to_u64 << 16) |
+                (prec_raw.to_u64 << 24) |
+                (scale_raw.to_u64 << 32) |
+                (iu_raw.to_u64 << 40)
+
+      @extra = if timezone.nil? && child_types.nil? && child_names.nil?
+                 nil
+               else
+                 Extra.new(timezone, child_types, child_names)
+               end
+    end
+
+    protected def initialize(*, @packed : UInt64, @extra : Extra? = nil)
+    end
+
+    @[AlwaysInline]
+    def kind : TypeKind
+      TypeKind.from_value((@packed & 0xFF_u64).to_u8)
+    end
+
+    @[AlwaysInline]
+    def time_unit : TimeUnit?
+      (((@packed >> 8) & FLAG_TIME_UNIT.to_u64) != 0_u64) ? TimeUnit.from_value(((@packed >> 16) & 0xFF_u64).to_u8) : nil
+    end
+
+    @[AlwaysInline]
+    def timezone : String?
+      @extra.try(&.timezone)
+    end
+
+    @[AlwaysInline]
+    def child_types : Array(DataType)?
+      @extra.try(&.child_types)
+    end
+
+    @[AlwaysInline]
+    def child_names : Array(String)?
+      @extra.try(&.child_names)
+    end
+
+    @[AlwaysInline]
+    def precision : UInt8?
+      (((@packed >> 8) & FLAG_PRECISION.to_u64) != 0_u64) ? ((@packed >> 24) & 0xFF_u64).to_u8 : nil
+    end
+
+    @[AlwaysInline]
+    def scale : Int8?
+      (((@packed >> 8) & FLAG_SCALE.to_u64) != 0_u64) ? ((@packed >> 32) & 0xFF_u64).to_u8.to_i8! : nil
+    end
+
+    @[AlwaysInline]
+    def keys_sorted? : Bool
+      ((@packed >> 8) & FLAG_KEYS_SORTED.to_u64) != 0_u64
+    end
+
+    @[AlwaysInline]
+    def interval_unit : IntervalUnit?
+      (((@packed >> 8) & FLAG_INTERVAL_UNIT.to_u64) != 0_u64) ? IntervalUnit.from_value(((@packed >> 40) & 0xFF_u64).to_u8) : nil
+    end
+
+    @[AlwaysInline]
     def self.null : DataType
-      new(TypeKind::Null)
+      new(packed: TypeKind::Null.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.boolean : DataType
-      new(TypeKind::Boolean)
+      new(packed: TypeKind::Boolean.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.int8 : DataType
-      new(TypeKind::Int8)
+      new(packed: TypeKind::Int8.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.int16 : DataType
-      new(TypeKind::Int16)
+      new(packed: TypeKind::Int16.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.int32 : DataType
-      new(TypeKind::Int32)
+      new(packed: TypeKind::Int32.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.int64 : DataType
-      new(TypeKind::Int64)
+      new(packed: TypeKind::Int64.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.uint8 : DataType
-      new(TypeKind::UInt8)
+      new(packed: TypeKind::UInt8.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.uint16 : DataType
-      new(TypeKind::UInt16)
+      new(packed: TypeKind::UInt16.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.uint32 : DataType
-      new(TypeKind::UInt32)
+      new(packed: TypeKind::UInt32.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.uint64 : DataType
-      new(TypeKind::UInt64)
+      new(packed: TypeKind::UInt64.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.float32 : DataType
-      new(TypeKind::Float32)
+      new(packed: TypeKind::Float32.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.float64 : DataType
-      new(TypeKind::Float64)
+      new(packed: TypeKind::Float64.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.utf8 : DataType
-      new(TypeKind::Utf8View)
+      new(packed: TypeKind::Utf8View.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.utf8_view : DataType
-      new(TypeKind::Utf8View)
+      new(packed: TypeKind::Utf8View.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.binary_view : DataType
-      new(TypeKind::BinaryView)
+      new(packed: TypeKind::BinaryView.value.to_u64)
     end
 
+    @[AlwaysInline]
     def self.date32 : DataType
-      new(TypeKind::Date32)
+      new(packed: TypeKind::Date32.value.to_u64)
     end
 
     def self.timestamp(unit : TimeUnit = TimeUnit::Nanosecond, timezone : String? = nil) : DataType
@@ -204,11 +337,13 @@ module Arrow
     end
 
     def signed_int? : Bool
-      @kind.int8? || @kind.int16? || @kind.int32? || @kind.int64?
+      k = kind
+      k.int8? || k.int16? || k.int32? || k.int64?
     end
 
     def unsigned_int? : Bool
-      @kind.uint8? || @kind.uint16? || @kind.uint32? || @kind.uint64?
+      k = kind
+      k.uint8? || k.uint16? || k.uint32? || k.uint64?
     end
 
     def integer? : Bool
@@ -216,11 +351,12 @@ module Arrow
     end
 
     def float? : Bool
-      @kind.float32? || @kind.float64?
+      k = kind
+      k.float32? || k.float64?
     end
 
     def decimal128? : Bool
-      @kind.decimal128?
+      kind.decimal128?
     end
 
     def decimal? : Bool
@@ -232,43 +368,44 @@ module Arrow
     end
 
     def null? : Bool
-      @kind.null?
+      kind.null?
     end
 
     def boolean? : Bool
-      @kind.boolean?
+      kind.boolean?
     end
 
     def string? : Bool
-      @kind.utf8_view?
+      kind.utf8_view?
     end
 
     def binary? : Bool
-      @kind.binary_view?
+      kind.binary_view?
     end
 
     def interval? : Bool
-      @kind.interval?
+      kind.interval?
     end
 
     def temporal? : Bool
-      @kind.date32? || @kind.timestamp? || @kind.duration? || @kind.interval?
+      k = kind
+      k.date32? || k.timestamp? || k.duration? || k.interval?
     end
 
     def list? : Bool
-      @kind.list?
+      kind.list?
     end
 
     def struct? : Bool
-      @kind.struct?
+      kind.struct?
     end
 
     def dictionary? : Bool
-      @kind.dictionary?
+      kind.dictionary?
     end
 
     def map? : Bool
-      @kind.map?
+      kind.map?
     end
 
     def nested? : Bool
@@ -276,7 +413,7 @@ module Arrow
     end
 
     def list_element_type : DataType
-      unless list? && (ct = @child_types) && !ct.empty?
+      unless list? && (ct = child_types) && !ct.empty?
         raise TypeError.new("DataType #{self} is not a List")
       end
       ct[0]
@@ -286,39 +423,39 @@ module Arrow
       unless list?
         raise TypeError.new("DataType #{self} is not a List")
       end
-      @child_names.try(&.first?) || "item"
+      child_names.try(&.first?) || "item"
     end
 
     def struct_fields : Array({String, DataType})
-      unless struct? && (ct = @child_types) && (cn = @child_names)
+      unless struct? && (ct = child_types) && (cn = child_names)
         raise TypeError.new("DataType #{self} is not a Struct")
       end
       Array({String, DataType}).new(ct.size) { |i| {cn[i], ct[i]} }
     end
 
     def dict_index_type : DataType
-      unless dictionary? && (ct = @child_types) && ct.size >= 2
+      unless dictionary? && (ct = child_types) && ct.size >= 2
         raise TypeError.new("DataType #{self} is not a Dictionary")
       end
       ct[0]
     end
 
     def dict_value_type : DataType
-      unless dictionary? && (ct = @child_types) && ct.size >= 2
+      unless dictionary? && (ct = child_types) && ct.size >= 2
         raise TypeError.new("DataType #{self} is not a Dictionary")
       end
       ct[1]
     end
 
     def map_key_type : DataType
-      unless map? && (ct = @child_types) && ct.size >= 2
+      unless map? && (ct = child_types) && ct.size >= 2
         raise TypeError.new("DataType #{self} is not a Map")
       end
       ct[0]
     end
 
     def map_value_type : DataType
-      unless map? && (ct = @child_types) && ct.size >= 2
+      unless map? && (ct = child_types) && ct.size >= 2
         raise TypeError.new("DataType #{self} is not a Map")
       end
       ct[1]
@@ -328,14 +465,14 @@ module Arrow
       unless map?
         raise TypeError.new("DataType #{self} is not a Map")
       end
-      @child_names.try(&.[0]?) || "key"
+      child_names.try(&.[0]?) || "key"
     end
 
     def map_value_name : String
       unless map?
         raise TypeError.new("DataType #{self} is not a Map")
       end
-      @child_names.try(&.[1]?) || "value"
+      child_names.try(&.[1]?) || "value"
     end
 
     def map_fields : Tuple(Tuple(String, DataType), Tuple(String, DataType))
@@ -343,21 +480,21 @@ module Arrow
     end
 
     def decimal_precision : UInt8
-      unless decimal128? && (p = @precision)
+      unless decimal128? && (p = precision)
         raise TypeError.new("DataType #{self} is not a Decimal128")
       end
       p
     end
 
     def decimal_scale : Int8
-      unless decimal128? && (s = @scale)
+      unless decimal128? && (s = scale)
         raise TypeError.new("DataType #{self} is not a Decimal128")
       end
       s
     end
 
     def primitive_byte_width : Int32?
-      case @kind
+      case kind
       when .int8?, .uint8?                        then 1
       when .int16?, .uint16?                      then 2
       when .int32?, .uint32?, .float32?, .date32? then 4
@@ -366,7 +503,7 @@ module Arrow
       when .decimal128?
         16
       when .interval?
-        case (@interval_unit || IntervalUnit::MonthDayNano)
+        case (interval_unit || IntervalUnit::MonthDayNano)
         when .year_month?     then 4
         when .day_time?       then 8
         when .month_day_nano? then 16
@@ -376,54 +513,43 @@ module Arrow
       end
     end
 
+    @[AlwaysInline]
     def ==(other : DataType) : Bool
-      @kind == other.kind &&
-        @time_unit == other.time_unit &&
-        @timezone == other.timezone &&
-        @child_types == other.child_types &&
-        @child_names == other.child_names &&
-        @precision == other.precision &&
-        @scale == other.scale &&
-        @keys_sorted == other.keys_sorted? &&
-        @interval_unit == other.interval_unit
+      return false unless @packed == other.packed
+      e1 = @extra
+      e2 = other.extra
+      return true if e1.same?(e2)
+      return false if e1.nil? || e2.nil?
+      e1 == e2
     end
 
     def hash(hasher)
-      hasher = @kind.hash(hasher)
-      hasher = @time_unit.hash(hasher)
-      hasher = @timezone.hash(hasher)
-      if ct = @child_types
-        ct.each { |child| hasher = child.hash(hasher) }
+      hasher = @packed.hash(hasher)
+      if e = @extra
+        hasher = e.hash(hasher)
       end
-      if cn = @child_names
-        cn.each { |name| hasher = name.hash(hasher) }
-      end
-      hasher = @precision.hash(hasher)
-      hasher = @scale.hash(hasher)
-      hasher = @keys_sorted.hash(hasher)
-      hasher = @interval_unit.hash(hasher)
       hasher
     end
 
     def to_s(io : IO) : Nil
-      case @kind
+      case kind
       when .timestamp?
-        io << "Timestamp(" << @time_unit
-        if tz = @timezone
+        io << "Timestamp(" << time_unit
+        if tz = timezone
           io << ", " << tz.inspect
         end
         io << ')'
       when .duration?
-        io << "Duration(" << @time_unit << ')'
+        io << "Duration(" << time_unit << ')'
       when .list?
         io << "List<"
-        if ct = @child_types
+        if ct = child_types
           ct[0].to_s(io) unless ct.empty?
         end
         io << '>'
       when .struct?
         io << "Struct<"
-        if (ct = @child_types) && (cn = @child_names)
+        if (ct = child_types) && (cn = child_names)
           ct.each_with_index do |child_dt, i|
             io << ", " if i > 0
             io << cn[i] << ": "
@@ -433,7 +559,7 @@ module Arrow
         io << '>'
       when .dictionary?
         io << "Dictionary<"
-        if (ct = @child_types) && ct.size >= 2
+        if (ct = child_types) && ct.size >= 2
           ct[0].to_s(io)
           io << ", "
           ct[1].to_s(io)
@@ -441,18 +567,18 @@ module Arrow
         io << '>'
       when .map?
         io << "Map<"
-        if (ct = @child_types) && ct.size >= 2
+        if (ct = child_types) && ct.size >= 2
           ct[0].to_s(io)
           io << ", "
           ct[1].to_s(io)
         end
         io << '>'
       when .decimal128?
-        io << "Decimal128(" << (@precision || 38_u8) << ", " << (@scale || 0_i8) << ')'
+        io << "Decimal128(" << (precision || 38_u8) << ", " << (scale || 0_i8) << ')'
       when .interval?
-        io << "Interval(" << (@interval_unit || IntervalUnit::MonthDayNano) << ')'
+        io << "Interval(" << (interval_unit || IntervalUnit::MonthDayNano) << ')'
       else
-        io << @kind
+        io << kind
       end
     end
   end
