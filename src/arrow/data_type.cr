@@ -4,6 +4,26 @@ module Arrow
     Millisecond
     Microsecond
     Nanosecond
+
+    def self.from_name?(raw : String?) : TimeUnit?
+      return nil unless raw
+      case raw.downcase
+      when "s", "second", "seconds"            then Second
+      when "ms", "millisecond", "milliseconds" then Millisecond
+      when "us", "microsecond", "microseconds" then Microsecond
+      when "ns", "nanosecond", "nanoseconds"   then Nanosecond
+      else                                          nil
+      end
+    end
+
+    def short_name : String
+      case self
+      in .second?      then "s"
+      in .millisecond? then "ms"
+      in .microsecond? then "us"
+      in .nanosecond?  then "ns"
+      end
+    end
   end
 
   enum IntervalUnit : UInt8

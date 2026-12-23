@@ -217,3 +217,34 @@ describe Arrow::Schema do
     expect_raises(ArgumentError) { DataType.dictionary(DataType.float64, DataType.utf8_view) }
   end
 end
+
+describe Arrow::TimeUnit do
+  it "parses names case-insensitively with from_name? and formats short_name" do
+    ["s", "S", "second", "Second", "SECOND", "seconds", "Seconds"].each do |name|
+      TimeUnit.from_name?(name).should eq(TimeUnit::Second)
+    end
+    ["ms", "MS", "millisecond", "Millisecond", "milliseconds", "MILLISECONDS"].each do |name|
+      TimeUnit.from_name?(name).should eq(TimeUnit::Millisecond)
+    end
+    ["us", "US", "microsecond", "Microsecond", "microseconds", "MICROSECONDS"].each do |name|
+      TimeUnit.from_name?(name).should eq(TimeUnit::Microsecond)
+    end
+    ["ns", "NS", "nanosecond", "Nanosecond", "nanoseconds", "NANOSECONDS"].each do |name|
+      TimeUnit.from_name?(name).should eq(TimeUnit::Nanosecond)
+    end
+
+    TimeUnit.from_name?(nil).should be_nil
+    TimeUnit.from_name?("").should be_nil
+    TimeUnit.from_name?("sec").should be_nil
+    TimeUnit.from_name?("minute").should be_nil
+
+    TimeUnit::Second.short_name.should eq("s")
+    TimeUnit::Millisecond.short_name.should eq("ms")
+    TimeUnit::Microsecond.short_name.should eq("us")
+    TimeUnit::Nanosecond.short_name.should eq("ns")
+
+    TimeUnit.each do |u|
+      TimeUnit.from_name?(u.short_name).should eq(u)
+    end
+  end
+end
