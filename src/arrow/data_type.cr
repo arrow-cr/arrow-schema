@@ -1,10 +1,17 @@
 module Arrow
+  # Precision unit for `Timestamp` and `Duration` Arrow data types.
   enum TimeUnit : UInt8
+    # Whole seconds (`"s"`).
     Second
+    # Milliseconds, 10^-3 seconds (`"ms"`).
     Millisecond
+    # Microseconds, 10^-6 seconds (`"us"`).
     Microsecond
+    # Nanoseconds, 10^-9 seconds (`"ns"`).
     Nanosecond
 
+    # Parses a short or full unit name (`"s"`, `"ms"`, `"us"`, `"ns"`, `"second"`, etc.),
+    # returning `nil` for unknown values.
     def self.from_name?(raw : String?) : TimeUnit?
       return nil unless raw
       case raw.downcase
@@ -16,6 +23,7 @@ module Arrow
       end
     end
 
+    # Returns the canonical short suffix (`"s"`, `"ms"`, `"us"`, or `"ns"`).
     def short_name : String
       case self
       in .second?      then "s"
@@ -26,12 +34,17 @@ module Arrow
     end
   end
 
+  # Calendar/clock unit for Arrow `Interval` data types.
   enum IntervalUnit : UInt8
+    # Signed 32-bit count of whole calendar months.
     YearMonth
+    # Packed 64-bit `(days : Int32, milliseconds : Int32)` pair.
     DayTime
+    # Packed 128-bit `(months : Int32, days : Int32, nanoseconds : Int64)` triple.
     MonthDayNano
   end
 
+  # Discriminant tag identifying the logical kind of an `Arrow::DataType`.
   enum TypeKind : UInt8
     Null
     Boolean
@@ -79,6 +92,17 @@ module Arrow
   # Compact 16-byte representation (`@packed : UInt64` + `@extra : Extra?`):
   # primitive, temporal (without timezone), decimal, and interval types require
   # zero heap allocations and compare in 2 CPU instructions.
+  #
+  # ```
+  # int_t = Arrow::DataType.int64
+  # dec_t = Arrow::DataType.decimal128(18, 4)
+  # ts_t = Arrow::DataType.timestamp(Arrow::TimeUnit::Microsecond, "UTC")
+  # list_t = Arrow::DataType.list(Arrow::DataType.utf8_view)
+  #
+  # int_t.numeric?                                        # => true
+  # dec_t.decimal_scale                                   # => 4
+  # list_t.list_element_type == Arrow::DataType.utf8_view # => true
+  # ```
   struct DataType
     private FLAG_KEYS_SORTED   = 0x01_u8
     private FLAG_TIME_UNIT     = 0x02_u8
@@ -86,6 +110,7 @@ module Arrow
     private FLAG_SCALE         = 0x08_u8
     private FLAG_INTERVAL_UNIT = 0x10_u8
 
+    # :nodoc:
     class Extra
       getter timezone : String?
       getter child_types : Array(DataType)?
@@ -219,108 +244,130 @@ module Arrow
       (((@packed >> 8) & FLAG_INTERVAL_UNIT.to_u64) != 0_u64) ? IntervalUnit.from_value(((@packed >> 40) & 0xFF_u64).to_u8) : nil
     end
 
+    # Returns the `Null` logical data type (all values are null).
     @[AlwaysInline]
     def self.null : DataType
       new(packed: TypeKind::Null.value.to_u64)
     end
 
+    # Returns the bit-packed `Boolean` logical data type.
     @[AlwaysInline]
     def self.boolean : DataType
       new(packed: TypeKind::Boolean.value.to_u64)
     end
 
+    # Returns the signed 8-bit integer (`Int8`) data type.
     @[AlwaysInline]
     def self.int8 : DataType
       new(packed: TypeKind::Int8.value.to_u64)
     end
 
+    # Returns the signed 16-bit integer (`Int16`) data type.
     @[AlwaysInline]
     def self.int16 : DataType
       new(packed: TypeKind::Int16.value.to_u64)
     end
 
+    # Returns the signed 32-bit integer (`Int32`) data type.
     @[AlwaysInline]
     def self.int32 : DataType
       new(packed: TypeKind::Int32.value.to_u64)
     end
 
+    # Returns the signed 64-bit integer (`Int64`) data type.
     @[AlwaysInline]
     def self.int64 : DataType
       new(packed: TypeKind::Int64.value.to_u64)
     end
 
+    # Returns the unsigned 8-bit integer (`UInt8`) data type.
     @[AlwaysInline]
     def self.uint8 : DataType
       new(packed: TypeKind::UInt8.value.to_u64)
     end
 
+    # Returns the unsigned 16-bit integer (`UInt16`) data type.
     @[AlwaysInline]
     def self.uint16 : DataType
       new(packed: TypeKind::UInt16.value.to_u64)
     end
 
+    # Returns the unsigned 32-bit integer (`UInt32`) data type.
     @[AlwaysInline]
     def self.uint32 : DataType
       new(packed: TypeKind::UInt32.value.to_u64)
     end
 
+    # Returns the unsigned 64-bit integer (`UInt64`) data type.
     @[AlwaysInline]
     def self.uint64 : DataType
       new(packed: TypeKind::UInt64.value.to_u64)
     end
 
+    # Returns the 32-bit IEEE 754 floating-point (`Float32`) data type.
     @[AlwaysInline]
     def self.float32 : DataType
       new(packed: TypeKind::Float32.value.to_u64)
     end
 
+    # Returns the 64-bit IEEE 754 floating-point (`Float64`) data type.
     @[AlwaysInline]
     def self.float64 : DataType
       new(packed: TypeKind::Float64.value.to_u64)
     end
 
+    # Alias for `.utf8_view` (Arrow German-style UTF-8 string view).
     @[AlwaysInline]
     def self.utf8 : DataType
       new(packed: TypeKind::Utf8View.value.to_u64)
     end
 
+    # Returns the Arrow `Utf8View` (German-style string view) data type.
     @[AlwaysInline]
     def self.utf8_view : DataType
       new(packed: TypeKind::Utf8View.value.to_u64)
     end
 
+    # Returns the Arrow `BinaryView` (German-style binary view) data type.
     @[AlwaysInline]
     def self.binary_view : DataType
       new(packed: TypeKind::BinaryView.value.to_u64)
     end
 
+    # Returns the `Date32` data type (32-bit signed days since Unix epoch).
     @[AlwaysInline]
     def self.date32 : DataType
       new(packed: TypeKind::Date32.value.to_u64)
     end
 
+    # Returns a `Timestamp` data type with the given `unit` and optional IANA `timezone`.
     def self.timestamp(unit : TimeUnit = TimeUnit::Nanosecond, timezone : String? = nil) : DataType
       new(TypeKind::Timestamp, time_unit: unit, timezone: timezone)
     end
 
+    # Returns a `Duration` data type measuring elapsed time in `unit`.
     def self.duration(unit : TimeUnit = TimeUnit::Nanosecond) : DataType
       new(TypeKind::Duration, time_unit: unit)
     end
 
+    # Returns a calendar/clock `Interval` data type with the given `unit`.
     def self.interval(unit : IntervalUnit = IntervalUnit::MonthDayNano) : DataType
       new(TypeKind::Interval, interval_unit: unit)
     end
 
+    # Returns a `List` data type whose elements have `element_type` and child field `element_name`.
     def self.list(element_type : DataType, element_name : String = "item") : DataType
       new(TypeKind::List, child_types: [element_type], child_names: [element_name])
     end
 
+    # Returns a `Struct` data type from ordered `{name, data_type}` field pairs.
     def self.struct_type(fields : Array({String, DataType})) : DataType
       names = Array(String).new(fields.size) { |i| fields[i][0] }
       types = Array(DataType).new(fields.size) { |i| fields[i][1] }
       new(TypeKind::Struct, child_types: types, child_names: names)
     end
 
+    # Returns a `Dictionary` data type pairing an integer `index_type` with a `value_type`.
     def self.dictionary(
       index_type : DataType = DataType.int32,
       value_type : DataType = DataType.utf8_view,
@@ -331,6 +378,7 @@ module Arrow
       new(TypeKind::Dictionary, child_types: [index_type, value_type])
     end
 
+    # Returns a `Map` data type mapping `key_type` entries to `value_type` entries.
     def self.map(
       key_type : DataType,
       value_type : DataType,
@@ -346,6 +394,8 @@ module Arrow
       )
     end
 
+    # Returns a fixed-precision `Decimal128(precision, scale)` data type
+    # (`precision` in `1..38`, `scale` in `-38..precision`).
     def self.decimal128(precision : Int = 38, scale : Int = 0) : DataType
       unless precision >= 1 && precision <= 38
         raise ArgumentError.new("Decimal128 precision must be in 1..38, got #{precision}")
@@ -513,6 +563,8 @@ module Arrow
       s
     end
 
+    # Returns the fixed byte width for primitive/temporal/decimal/interval types,
+    # or `nil` for variable-width or nested types.
     def primitive_byte_width : Int32?
       case kind
       when .int8?, .uint8?                        then 1

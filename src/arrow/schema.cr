@@ -4,7 +4,13 @@ module Arrow
   # A single column definition in a `Schema`.
   # Carries an optional `qualifier` (e.g., table or alias name) so the same
   # schema type serves both raw columnar batches and multi-table SQL plans.
+  #
+  # ```
+  # field = Arrow::Field.new("amount", Arrow::DataType.float64, nullable: false, qualifier: "orders")
+  # field.qualified_name # => "orders.amount"
+  # ```
   struct Field
+    # :nodoc:
     class Extra
       getter qualifier : String?
       getter metadata : Hash(String, String)?
@@ -39,6 +45,7 @@ module Arrow
       @extra.try(&.metadata)
     end
 
+    # Returns `"qualifier.name"` when a qualifier is present, or `name` otherwise.
     def qualified_name : String
       if q = qualifier
         "#{q}.#{@name}"
@@ -47,10 +54,12 @@ module Arrow
       end
     end
 
+    # Returns a copy of this field with `qualifier` replaced.
     def with_qualifier(qualifier : String?) : Field
       Field.new(@name, @data_type, @nullable, qualifier, metadata)
     end
 
+    # Returns a copy of this field with nullability set to `nullable`.
     def with_nullable(nullable : Bool) : Field
       Field.new(@name, @data_type, nullable, qualifier, metadata)
     end
@@ -82,6 +91,17 @@ module Arrow
   end
 
   # Immutable columnar schema with lazy, thread-safe O(1) field lookup by name.
+  #
+  # Implements `Indexable(Field)` for positional access and iteration.
+  #
+  # ```
+  # schema = Arrow::Schema.new([
+  #   Arrow::Field.new("id", Arrow::DataType.int64, nullable: false),
+  #   Arrow::Field.new("region", Arrow::DataType.utf8_view),
+  # ])
+  # schema.index_of("region")        # => 1
+  # schema.project([0]).column_names # => ["id"]
+  # ```
   class Schema
     include Indexable(Field)
 
@@ -114,33 +134,41 @@ module Arrow
       fetch(index) { raise IndexOutOfBoundsError.new("Field index #{index} out of bounds for schema of size #{@fields.size}") }
     end
 
+    # Returns the zero-based column index for `name`, or `nil` if absent.
     def index(name : String) : Int32?
       index_of?(name)
     end
 
+    # Returns `true` if a field named `name` exists in this schema.
     def includes?(name : String) : Bool
       !index_of?(name).nil?
     end
 
+    # Returns the `Field` named `name`, raising `SchemaError` if absent.
     def field(name : String) : Field
       idx = index_of(name)
       @fields.unsafe_fetch(idx)
     end
 
+    # Returns the zero-based column index for `name`, or `nil` if absent.
     @[AlwaysInline]
     def index_of?(name : String) : Int32?
       index_map[name]?
     end
 
+    # Returns the zero-based column index for `name`, raising `SchemaError` if absent.
     @[AlwaysInline]
     def index_of(name : String) : Int32
       index_map[name]? || raise_column_not_found(name)
     end
 
+    # Returns the list of field names in schema order.
     def column_names : Array(String)
       @fields.map(&.name)
     end
 
+    # Returns a new `Schema` containing only the fields at the given `indices`,
+    # preserving schema metadata.
     def project(indices : Array(Int32)) : Schema
       n = @fields.size
       m = indices.size
