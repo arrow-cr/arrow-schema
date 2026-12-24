@@ -17,7 +17,7 @@ Add this to your application's `shard.yml`:
 dependencies:
   arrow-schema:
     github: arrow-cr/arrow-schema
-    branch: main
+    version: ~> 1.0.0
 ```
 
 ## Quick Example
