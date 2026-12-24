@@ -70,18 +70,22 @@ module Arrow
     Decimal128
     Interval
 
+    # Returns `true` if this kind is `UInt8`.
     def uint8? : Bool
       u_int8?
     end
 
+    # Returns `true` if this kind is `UInt16`.
     def uint16? : Bool
       u_int16?
     end
 
+    # Returns `true` if this kind is `UInt32`.
     def uint32? : Bool
       u_int32?
     end
 
+    # Returns `true` if this kind is `UInt64`.
     def uint64? : Bool
       u_int64?
     end
@@ -145,6 +149,9 @@ module Arrow
     protected getter packed : UInt64
     protected getter extra : Extra?
 
+    # Creates a new `DataType` with the specified `kind` and optional type parameters.
+    # Prefer the factory constructors (`.int64`, `.timestamp`, `.decimal128`, `.list`, etc.)
+    # for common types.
     def initialize(
       kind : TypeKind,
       time_unit : TimeUnit? = nil,
@@ -199,46 +206,55 @@ module Arrow
     protected def initialize(*, @packed : UInt64, @extra : Extra? = nil)
     end
 
+    # Returns the logical `TypeKind` discriminant of this data type.
     @[AlwaysInline]
     def kind : TypeKind
       TypeKind.from_value((@packed & 0xFF_u64).to_u8)
     end
 
+    # Returns the `TimeUnit` for `Timestamp` and `Duration` types, or `nil` otherwise.
     @[AlwaysInline]
     def time_unit : TimeUnit?
       (((@packed >> 8) & FLAG_TIME_UNIT.to_u64) != 0_u64) ? TimeUnit.from_value(((@packed >> 16) & 0xFF_u64).to_u8) : nil
     end
 
+    # Returns the optional IANA timezone string for `Timestamp` types, or `nil`.
     @[AlwaysInline]
     def timezone : String?
       @extra.try(&.timezone)
     end
 
+    # Returns the child `DataType` array for nested types (`List`, `Struct`, `Dictionary`, `Map`), or `nil`.
     @[AlwaysInline]
     def child_types : Array(DataType)?
       @extra.try(&.child_types)
     end
 
+    # Returns the child field names for `List`, `Struct`, or `Map` types, or `nil`.
     @[AlwaysInline]
     def child_names : Array(String)?
       @extra.try(&.child_names)
     end
 
+    # Returns the decimal precision (`1..38`) for `Decimal128` types, or `nil` otherwise.
     @[AlwaysInline]
     def precision : UInt8?
       (((@packed >> 8) & FLAG_PRECISION.to_u64) != 0_u64) ? ((@packed >> 24) & 0xFF_u64).to_u8 : nil
     end
 
+    # Returns the decimal scale (`-38..precision`) for `Decimal128` types, or `nil` otherwise.
     @[AlwaysInline]
     def scale : Int8?
       (((@packed >> 8) & FLAG_SCALE.to_u64) != 0_u64) ? ((@packed >> 32) & 0xFF_u64).to_u8.to_i8! : nil
     end
 
+    # Returns `true` if a `Map` type declares its keys to be sorted.
     @[AlwaysInline]
     def keys_sorted? : Bool
       ((@packed >> 8) & FLAG_KEYS_SORTED.to_u64) != 0_u64
     end
 
+    # Returns the `IntervalUnit` for `Interval` types, or `nil` otherwise.
     @[AlwaysInline]
     def interval_unit : IntervalUnit?
       (((@packed >> 8) & FLAG_INTERVAL_UNIT.to_u64) != 0_u64) ? IntervalUnit.from_value(((@packed >> 40) & 0xFF_u64).to_u8) : nil
@@ -406,82 +422,101 @@ module Arrow
       new(TypeKind::Decimal128, precision: precision.to_u8, scale: scale.to_i8)
     end
 
+    # Returns `true` for signed integer types (`Int8`, `Int16`, `Int32`, `Int64`).
     def signed_int? : Bool
       k = kind
       k.int8? || k.int16? || k.int32? || k.int64?
     end
 
+    # Returns `true` for unsigned integer types (`UInt8`, `UInt16`, `UInt32`, `UInt64`).
     def unsigned_int? : Bool
       k = kind
       k.uint8? || k.uint16? || k.uint32? || k.uint64?
     end
 
+    # Returns `true` for any signed or unsigned integer type.
     def integer? : Bool
       signed_int? || unsigned_int?
     end
 
+    # Returns `true` for floating-point types (`Float32`, `Float64`).
     def float? : Bool
       k = kind
       k.float32? || k.float64?
     end
 
+    # Returns `true` if this type is `Decimal128`.
     def decimal128? : Bool
       kind.decimal128?
     end
 
+    # Returns `true` for decimal types (currently `Decimal128`).
     def decimal? : Bool
       decimal128?
     end
 
+    # Returns `true` for numeric types (integers, floats, and decimals).
     def numeric? : Bool
       integer? || float? || decimal128?
     end
 
+    # Returns `true` if this type is `Null`.
     def null? : Bool
       kind.null?
     end
 
+    # Returns `true` if this type is `Boolean`.
     def boolean? : Bool
       kind.boolean?
     end
 
+    # Returns `true` if this type is `Utf8View`.
     def string? : Bool
       kind.utf8_view?
     end
 
+    # Returns `true` if this type is `BinaryView`.
     def binary? : Bool
       kind.binary_view?
     end
 
+    # Returns `true` if this type is `Interval`.
     def interval? : Bool
       kind.interval?
     end
 
+    # Returns `true` for temporal types (`Date32`, `Timestamp`, `Duration`, `Interval`).
     def temporal? : Bool
       k = kind
       k.date32? || k.timestamp? || k.duration? || k.interval?
     end
 
+    # Returns `true` if this type is `List`.
     def list? : Bool
       kind.list?
     end
 
+    # Returns `true` if this type is `Struct`.
     def struct? : Bool
       kind.struct?
     end
 
+    # Returns `true` if this type is `Dictionary`.
     def dictionary? : Bool
       kind.dictionary?
     end
 
+    # Returns `true` if this type is `Map`.
     def map? : Bool
       kind.map?
     end
 
+    # Returns `true` for nested types (`List`, `Struct`, `Dictionary`, `Map`).
     def nested? : Bool
       list? || struct? || dictionary? || map?
     end
 
+    # Returns the element `DataType` of a `List` type, raising `TypeError` otherwise.
     def list_element_type : DataType
       unless list? && (ct = child_types) && !ct.empty?
         raise TypeError.new("DataType #{self} is not a List")
@@ -489,6 +524,7 @@ module Arrow
       ct[0]
     end
 
+    # Returns the child element field name of a `List` type (defaults to `"item"`).
     def list_element_name : String
       unless list?
         raise TypeError.new("DataType #{self} is not a List")
@@ -496,6 +532,7 @@ module Arrow
       child_names.try(&.first?) || "item"
     end
 
+    # Returns the `{name, DataType}` field pairs of a `Struct` type, raising `TypeError` otherwise.
     def struct_fields : Array({String, DataType})
       unless struct? && (ct = child_types) && (cn = child_names)
         raise TypeError.new("DataType #{self} is not a Struct")
@@ -503,6 +540,7 @@ module Arrow
       Array({String, DataType}).new(ct.size) { |i| {cn[i], ct[i]} }
     end
 
+    # Returns the integer key/index `DataType` of a `Dictionary` type, raising `TypeError` otherwise.
     def dict_index_type : DataType
       unless dictionary? && (ct = child_types) && ct.size >= 2
         raise TypeError.new("DataType #{self} is not a Dictionary")
@@ -510,6 +548,7 @@ module Arrow
       ct[0]
     end
 
+    # Returns the value `DataType` of a `Dictionary` type, raising `TypeError` otherwise.
     def dict_value_type : DataType
       unless dictionary? && (ct = child_types) && ct.size >= 2
         raise TypeError.new("DataType #{self} is not a Dictionary")
@@ -517,6 +556,7 @@ module Arrow
       ct[1]
     end
 
+    # Returns the key `DataType` of a `Map` type, raising `TypeError` otherwise.
     def map_key_type : DataType
       unless map? && (ct = child_types) && ct.size >= 2
         raise TypeError.new("DataType #{self} is not a Map")
@@ -524,6 +564,7 @@ module Arrow
       ct[0]
     end
 
+    # Returns the value `DataType` of a `Map` type, raising `TypeError` otherwise.
     def map_value_type : DataType
       unless map? && (ct = child_types) && ct.size >= 2
         raise TypeError.new("DataType #{self} is not a Map")
@@ -531,6 +572,7 @@ module Arrow
       ct[1]
     end
 
+    # Returns the key field name of a `Map` type (defaults to `"key"`).
     def map_key_name : String
       unless map?
         raise TypeError.new("DataType #{self} is not a Map")
@@ -538,6 +580,7 @@ module Arrow
       child_names.try(&.[0]?) || "key"
     end
 
+    # Returns the value field name of a `Map` type (defaults to `"value"`).
     def map_value_name : String
       unless map?
         raise TypeError.new("DataType #{self} is not a Map")
@@ -545,10 +588,12 @@ module Arrow
       child_names.try(&.[1]?) || "value"
     end
 
+    # Returns `\{\{key_name, key_type}, \{value_name, value_type}}` for a `Map` type.
     def map_fields : Tuple(Tuple(String, DataType), Tuple(String, DataType))
       { {map_key_name, map_key_type}, {map_value_name, map_value_type} }
     end
 
+    # Returns the precision of a `Decimal128` type, raising `TypeError` otherwise.
     def decimal_precision : UInt8
       unless decimal128? && (p = precision)
         raise TypeError.new("DataType #{self} is not a Decimal128")
@@ -556,6 +601,7 @@ module Arrow
       p
     end
 
+    # Returns the scale of a `Decimal128` type, raising `TypeError` otherwise.
     def decimal_scale : Int8
       unless decimal128? && (s = scale)
         raise TypeError.new("DataType #{self} is not a Decimal128")
@@ -585,6 +631,7 @@ module Arrow
       end
     end
 
+    # Returns `true` if `self` and `other` have identical `kind` and type parameters.
     @[AlwaysInline]
     def ==(other : DataType) : Bool
       return false unless @packed == other.packed

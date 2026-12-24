@@ -19,12 +19,16 @@ module Arrow
       end
     end
 
+    # Unqualified column name.
     getter name : String
+    # Logical Arrow data type of this column.
     getter data_type : DataType
+    # Whether this column may contain null values.
     getter? nullable : Bool
 
     protected getter extra : Extra?
 
+    # Creates a new `Field` with `name`, `data_type`, nullability, and optional `qualifier`/`metadata`.
     def initialize(
       @name : String,
       @data_type : DataType,
@@ -35,11 +39,13 @@ module Arrow
       @extra = (qualifier.nil? && metadata.nil?) ? nil : Extra.new(qualifier, metadata)
     end
 
+    # Optional table or relation qualifier (e.g. `"orders"`).
     @[AlwaysInline]
     def qualifier : String?
       @extra.try(&.qualifier)
     end
 
+    # Optional key-value field metadata dictionary.
     @[AlwaysInline]
     def metadata : Hash(String, String)?
       @extra.try(&.metadata)
@@ -64,6 +70,7 @@ module Arrow
       Field.new(@name, @data_type, nullable, qualifier, metadata)
     end
 
+    # Returns `true` if `name`, `data_type`, `nullable?`, and `qualifier` all match `other`.
     @[AlwaysInline]
     def ==(other : Field) : Bool
       return false unless @nullable == other.nullable? && @data_type == other.data_type
@@ -105,11 +112,14 @@ module Arrow
   class Schema
     include Indexable(Field)
 
+    # Ordered array of column `Field` definitions.
     getter fields : Array(Field)
+    # Optional key-value schema-level metadata dictionary.
     getter metadata : Hash(String, String)?
 
     @index_by_name = Atomic(Hash(String, Int32)?).new(nil)
 
+    # Creates a new `Schema` from a copy of `fields` and optional schema `metadata`.
     def initialize(fields : Array(Field), @metadata : Hash(String, String)? = nil)
       @fields = fields.dup
     end
@@ -184,6 +194,7 @@ module Arrow
       Schema.new(owned_fields: projected, metadata: @metadata)
     end
 
+    # Returns `true` if `self` and `other` contain equal fields in the same order.
     def ==(other : Schema) : Bool
       return true if same?(other)
       n = @fields.size
