@@ -4,7 +4,8 @@ Apache Arrow logical data types (`Arrow::DataType`), column field descriptors (`
 
 ## Features
 
-- **Compact Logical Data Types (`Arrow::DataType`, `Arrow::TypeKind`):** Zero-allocation 16-byte packed representation for primitives (`Null`, `Boolean`, `Int8`–`Int64`, `UInt8`–`UInt64`, `Float32`, `Float64`), German-style strings/binary (`Utf8View`, `BinaryView`), temporal types (`Date32`, `Timestamp`, `Duration`, `Interval`), `Decimal128(precision, scale)`, and nested types (`List`, `Struct`, `Dictionary`, `Map`).
+- **Compact Logical Data Types (`Arrow::DataType`, `Arrow::TypeKind`):** Zero-allocation 16-byte packed representation for primitives (`Null`, `Boolean`, `Int8`–`Int64`, `UInt8`–`UInt64`, `Float16`–`Float64`), German-style strings/binary (`Utf8View`, `BinaryView`), `FixedSizeBinary(n)`, temporal types (`Date32`, `Date64`, `Time32`, `Time64`, `Timestamp`, `Duration`, `Interval`), `Decimal32`/`64`/`128`/`256(precision, scale)` (any scale from -128 to 127), and nested types (`List`, `ListView`, `FixedSizeList`, `Struct`, `Map`, sparse and dense `Union`, `Dictionary`, `RunEndEncoded`).
+- **Child Fields:** Nested types are built from plain `DataType`s or from full `Arrow::Field`s with name, nullability, and metadata, and give them back with `child_fields`. Equality includes names and nullability; `equals_with_metadata?` is stricter and `same_layout?` ignores all labels. A dictionary type built from a value `Field` keeps it, metadata included, in `dict_value_field`.
 - **Temporal & Interval Units (`Arrow::TimeUnit`, `Arrow::IntervalUnit`):** Supports `Second`, `Millisecond`, `Microsecond`, and `Nanosecond` (with `from_name?` / `short_name` helpers) as well as `YearMonth`, `DayTime`, and `MonthDayNano` intervals.
 - **Qualified & Metadata-Bearing Fields (`Arrow::Field`):** Represents a column name, `DataType`, nullability flag, optional table/alias `qualifier`, and optional key-value `metadata`, with immutable helpers `with_qualifier` and `with_nullable`.
 - **Immutable `Indexable` Schemas (`Arrow::Schema`):** Implements `Indexable(Arrow::Field)` with lazy, thread-safe O(1) name-to-index lookup (`index_of`, `index_of?`, `index`, `includes?`, `field`), `column_names`, and zero-copy field projection (`project`).
@@ -41,12 +42,28 @@ projected = schema.project([0, 2])
 puts projected.column_names    # => ["id", "price"]
 ```
 
+### Nested types
+
+```crystal
+element = Arrow::Field.new("element", Arrow::DataType.float32, nullable: false)
+vector = Arrow::DataType.fixed_size_list(element, 768)
+puts vector                       # => FixedSizeList<element: Float32 not null, 768>
+puts vector.child_field.nullable? # => false
+
+event = Arrow::DataType.union([
+  Arrow::Field.new("click", Arrow::DataType.int64),
+  Arrow::Field.new("text", Arrow::DataType.utf8),
+], Arrow::UnionMode::Dense)
+puts event.union_type_ids # => [0, 1]
+```
+
 ## Testing
 
 ```bash
 crystal tool format --check src spec
 crystal spec
 crystal spec -Dexecution_context
+crystal spec --release -Darrow_gc_stress # finds buffers used after they were garbage-collected
 ```
 
 ## License

@@ -70,6 +70,35 @@ module Arrow
       Field.new(@name, @data_type, nullable, qualifier, metadata)
     end
 
+    # Returns a copy of this field named `name`.
+    def with_name(name : String) : Field
+      Field.new(name, @data_type, @nullable, qualifier, metadata)
+    end
+
+    # Returns a copy of this field with `data_type` replaced.
+    def with_data_type(data_type : DataType) : Field
+      Field.new(@name, data_type, @nullable, qualifier, metadata)
+    end
+
+    # Returns a copy of this field with `metadata` replaced.
+    def with_metadata(metadata : Hash(String, String)?) : Field
+      Field.new(@name, @data_type, @nullable, qualifier, metadata)
+    end
+
+    # Returns `true` if the fields are equal and so is their metadata, including that of
+    # nested child fields. Empty and absent metadata are the same.
+    def equals_with_metadata?(other : Field) : Bool
+      self == other &&
+        Field.same_metadata?(metadata, other.metadata) &&
+        @data_type.equals_with_metadata?(other.data_type)
+    end
+
+    protected def self.same_metadata?(a : Hash(String, String)?, b : Hash(String, String)?) : Bool
+      a = nil if a && a.empty?
+      b = nil if b && b.empty?
+      a == b
+    end
+
     # Returns `true` if `name`, `data_type`, `nullable?`, and `qualifier` all match `other`.
     @[AlwaysInline]
     def ==(other : Field) : Bool
@@ -207,6 +236,14 @@ module Arrow
         i &+= 1
       end
       true
+    end
+
+    # Returns `true` if the schemas are equal and so is all schema, field, and nested field metadata.
+    def equals_with_metadata?(other : Schema) : Bool
+      return false unless self == other
+      mine = @metadata || {} of String => String
+      theirs = other.metadata || {} of String => String
+      mine == theirs && @fields.each_with_index.all? { |field, i| field.equals_with_metadata?(other.fields[i]) }
     end
 
     def hash(hasher)

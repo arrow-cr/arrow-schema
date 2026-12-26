@@ -104,7 +104,8 @@ describe Arrow::DataType do
 
     expect_raises(ArgumentError) { DataType.decimal128(0, 0) }
     expect_raises(ArgumentError) { DataType.decimal128(39, 0) }
-    expect_raises(ArgumentError) { DataType.decimal128(10, 11) }
+    expect_raises(ArgumentError) { DataType.decimal128(10, 128) }
+    DataType.decimal128(10, 11).scale.should eq(11_i8)
     expect_raises(Arrow::TypeError) { DataType.int64.map_key_type }
     expect_raises(Arrow::TypeError) { DataType.int64.decimal_precision }
   end
