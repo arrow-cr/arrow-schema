@@ -223,3 +223,67 @@ describe "Arrow::Field and Arrow::Schema metadata" do
     F.new("a", DT.int8, metadata: {} of String => String).equals_with_metadata?(F.new("a", DT.int8)).should be_true
   end
 end
+
+describe "Arrow::DataType constants and nested builders" do
+  it "exposes constants matching every parameterless factory method" do
+    DT::Null.should eq(DT.null)
+    DT::Boolean.should eq(DT.boolean)
+    DT::Int8.should eq(DT.int8)
+    DT::Int16.should eq(DT.int16)
+    DT::Int32.should eq(DT.int32)
+    DT::Int64.should eq(DT.int64)
+    DT::UInt8.should eq(DT.uint8)
+    DT::UInt16.should eq(DT.uint16)
+    DT::UInt32.should eq(DT.uint32)
+    DT::UInt64.should eq(DT.uint64)
+    DT::Float16.should eq(DT.float16)
+    DT::Float32.should eq(DT.float32)
+    DT::Float64.should eq(DT.float64)
+    DT::Utf8.should eq(DT.utf8)
+    DT::Utf8View.should eq(DT.utf8_view)
+    DT::BinaryView.should eq(DT.binary_view)
+    DT::Date32.should eq(DT.date32)
+    DT::Date64.should eq(DT.date64)
+
+    matched = case DT::Float64
+              when DT::Int64   then :int
+              when DT::Float64 then :float
+              else                  :other
+              end
+    matched.should eq(:float)
+  end
+
+  it "exposes nested builders matching every parameterized factory method" do
+    DT::Time32.new.should eq(DT.time32)
+    DT::Time32.new(:second).should eq(DT.time32(Arrow::TimeUnit::Second))
+    DT::Time64.new.should eq(DT.time64)
+    DT::Time64.new(:microsecond).should eq(DT.time64(Arrow::TimeUnit::Microsecond))
+    DT::Time.new(:millisecond).should eq(DT.time(Arrow::TimeUnit::Millisecond))
+    DT::Time.new(:nanosecond).should eq(DT.time(Arrow::TimeUnit::Nanosecond))
+    DT::Timestamp.new.should eq(DT.timestamp)
+    DT::Timestamp.new(:microsecond, "UTC").should eq(DT.timestamp(Arrow::TimeUnit::Microsecond, "UTC"))
+    DT::Duration.new(:millisecond).should eq(DT.duration(Arrow::TimeUnit::Millisecond))
+    DT::Interval.new(:day_time).should eq(DT.interval(Arrow::IntervalUnit::DayTime))
+    DT::List.new(DT::Utf8View).should eq(DT.list(DT.utf8_view))
+    DT::List.new(F.new("el", DT::Int64, nullable: false)).should eq(DT.list(F.new("el", DT.int64, nullable: false)))
+    DT::ListView.new(DT::Int32).should eq(DT.list_view(DT.int32))
+    DT::ListView.new(F.new("el", DT::Int32)).should eq(DT.list_view(F.new("el", DT.int32)))
+    DT::FixedSizeList.new(DT::Float32, 4).should eq(DT.fixed_size_list(DT.float32, 4))
+    DT::FixedSizeList.new(F.new("el", DT::Float32, nullable: false), 4).should eq(DT.fixed_size_list(F.new("el", DT.float32, nullable: false), 4))
+    DT::FixedSizeBinary.new(16).should eq(DT.fixed_size_binary(16))
+    DT::Struct.new([{"a", DT::Int64}]).should eq(DT.struct_type([{"a", DT.int64}]))
+    DT::Struct.new([F.new("a", DT::Int64, nullable: false)]).should eq(DT.struct_type([F.new("a", DT.int64, nullable: false)]))
+    DT::Union.new([F.new("a", DT::Int64)], :dense, [2_i8]).should eq(DT.union([F.new("a", DT.int64)], Arrow::UnionMode::Dense, [2_i8]))
+    DT::RunEndEncoded.new(DT::Utf8, DT::Int64).should eq(DT.run_end_encoded(DT.utf8, DT.int64))
+    DT::RunEndEncoded.new(F.new("values", DT::Utf8, nullable: false)).should eq(DT.run_end_encoded(F.new("values", DT.utf8, nullable: false)))
+    DT::Dictionary.new.should eq(DT.dictionary)
+    DT::Dictionary.new(DT::Int16, F.new("v", DT::Utf8)).should eq(DT.dictionary(DT.int16, F.new("v", DT.utf8)))
+    DT::Map.new(DT::Utf8, DT::Int64, keys_sorted: true).should eq(DT.map(DT.utf8, DT.int64, keys_sorted: true))
+    DT::Map.new(F.new("k", DT::Utf8), F.new("v", DT::Int64)).should eq(DT.map(F.new("k", DT.utf8), F.new("v", DT.int64)))
+    DT::Decimal32.new(9, 2).should eq(DT.decimal32(9, 2))
+    DT::Decimal64.new(18, 4).should eq(DT.decimal64(18, 4))
+    DT::Decimal128.new(38, 6).should eq(DT.decimal128(38, 6))
+    DT::Decimal256.new(76, 8).should eq(DT.decimal256(76, 8))
+    DT::Decimal.new(20, 4).should eq(DT.decimal(20, 4))
+  end
+end

@@ -118,14 +118,14 @@ module Arrow
   # zero heap allocations and compare in 2 CPU instructions.
   #
   # ```
-  # int_t = Arrow::DataType.int64
-  # dec_t = Arrow::DataType.decimal128(18, 4)
-  # ts_t = Arrow::DataType.timestamp(Arrow::TimeUnit::Microsecond, "UTC")
-  # list_t = Arrow::DataType.list(Arrow::DataType.utf8_view)
+  # int_t = Arrow::DataType::Int64
+  # dec_t = Arrow::DataType::Decimal128.new(18, 4)
+  # ts_t = Arrow::DataType::Timestamp.new(Arrow::TimeUnit::Microsecond, "UTC")
+  # list_t = Arrow::DataType::List.new(Arrow::DataType::Utf8View)
   #
   # int_t.numeric?                                        # => true
   # dec_t.decimal_scale                                   # => 4
-  # list_t.list_element_type == Arrow::DataType.utf8_view # => true
+  # list_t.list_element_type == Arrow::DataType::Utf8View # => true
   # ```
   #
   # Nested types carry a complete `Field` per child (`#child_fields`: name, nullability,
@@ -150,7 +150,7 @@ module Arrow
       getter child_names : Array(String)?
       # Always consistent with the types and names; `nil` when those do not describe fields.
       getter child_fields : Array(Field)?
-      getter type_ids : Array(Int8)?
+      getter type_ids : Array(::Int8)?
       # Describes the values of a dictionary beyond their type; does not take part in `==`.
       getter value_field : Field?
 
@@ -159,7 +159,7 @@ module Arrow
         @child_types : Array(DataType)? = nil,
         @child_names : Array(String)? = nil,
         @child_fields : Array(Field)? = nil,
-        @type_ids : Array(Int8)? = nil,
+        @type_ids : Array(::Int8)? = nil,
         @value_field : Field? = nil,
       )
       end
@@ -187,12 +187,13 @@ module Arrow
       end
     end
 
-    protected getter packed : UInt64
+    protected getter packed : ::UInt64
     protected getter extra : Extra?
 
     # Creates a new `DataType` with the specified `kind` and optional type parameters.
-    # Prefer the factory constructors (`.int64`, `.timestamp`, `.decimal128`, `.list`, etc.)
-    # for common types: they validate their arguments, this one does not.
+    # Prefer the constants (`Int64`, `Float64`, `Utf8View`, etc.) and parameterized builders
+    # (`Timestamp.new`, `Decimal128.new`, `List.new`, etc.) for common types: they validate
+    # their arguments, this one does not.
     #
     # Give children either as `child_fields` or as `child_types` with optional `child_names`.
     # `fixed_size` is the byte width of `FixedSizeBinary` or the list size of `FixedSizeList`.
@@ -202,14 +203,14 @@ module Arrow
       timezone : String? = nil,
       child_types : Array(DataType)? = nil,
       child_names : Array(String)? = nil,
-      precision : UInt8? = nil,
-      scale : Int8? = nil,
+      precision : ::UInt8? = nil,
+      scale : ::Int8? = nil,
       keys_sorted : Bool = false,
       interval_unit : IntervalUnit? = nil,
       child_fields : Array(Field)? = nil,
-      fixed_size : Int32? = nil,
+      fixed_size : ::Int32? = nil,
       union_mode : UnionMode? = nil,
-      type_ids : Array(Int8)? = nil,
+      type_ids : Array(::Int8)? = nil,
     )
       if kind.interval? && interval_unit.nil?
         interval_unit = IntervalUnit::MonthDayNano
@@ -265,7 +266,7 @@ module Arrow
         fields = DataType.default_child_fields(kind, types, child_names)
       end
       if kind.union? && type_ids.nil? && (types = child_types)
-        type_ids = Array(Int8).new(types.size, &.to_i8)
+        type_ids = Array(::Int8).new(types.size, &.to_i8)
       end
 
       @extra = if timezone.nil? && child_types.nil? && child_names.nil?
@@ -291,7 +292,247 @@ module Arrow
       end
     end
 
-    protected def initialize(*, @packed : UInt64, @extra : Extra? = nil)
+    protected def initialize(*, @packed : ::UInt64, @extra : Extra? = nil)
+    end
+
+    # The `Null` logical data type (all values are null).
+    Null = new(packed: TypeKind::Null.value.to_u64)
+
+    # The bit-packed `Boolean` logical data type.
+    Boolean = new(packed: TypeKind::Boolean.value.to_u64)
+
+    # The signed 8-bit integer (`Int8`) data type.
+    Int8 = new(packed: TypeKind::Int8.value.to_u64)
+
+    # The signed 16-bit integer (`Int16`) data type.
+    Int16 = new(packed: TypeKind::Int16.value.to_u64)
+
+    # The signed 32-bit integer (`Int32`) data type.
+    Int32 = new(packed: TypeKind::Int32.value.to_u64)
+
+    # The signed 64-bit integer (`Int64`) data type.
+    Int64 = new(packed: TypeKind::Int64.value.to_u64)
+
+    # The unsigned 8-bit integer (`UInt8`) data type.
+    UInt8 = new(packed: TypeKind::UInt8.value.to_u64)
+
+    # The unsigned 16-bit integer (`UInt16`) data type.
+    UInt16 = new(packed: TypeKind::UInt16.value.to_u64)
+
+    # The unsigned 32-bit integer (`UInt32`) data type.
+    UInt32 = new(packed: TypeKind::UInt32.value.to_u64)
+
+    # The unsigned 64-bit integer (`UInt64`) data type.
+    UInt64 = new(packed: TypeKind::UInt64.value.to_u64)
+
+    # The 16-bit IEEE 754 floating-point (`Float16`) data type.
+    Float16 = new(packed: TypeKind::Float16.value.to_u64)
+
+    # The 32-bit IEEE 754 floating-point (`Float32`) data type.
+    Float32 = new(packed: TypeKind::Float32.value.to_u64)
+
+    # The 64-bit IEEE 754 floating-point (`Float64`) data type.
+    Float64 = new(packed: TypeKind::Float64.value.to_u64)
+
+    # Alias for `Utf8View` (Arrow German-style UTF-8 string view).
+    Utf8 = new(packed: TypeKind::Utf8View.value.to_u64)
+
+    # The Arrow `Utf8View` (German-style string view) data type.
+    Utf8View = new(packed: TypeKind::Utf8View.value.to_u64)
+
+    # The Arrow `BinaryView` (German-style binary view) data type.
+    BinaryView = new(packed: TypeKind::BinaryView.value.to_u64)
+
+    # The `Date32` data type (32-bit signed days since Unix epoch).
+    Date32 = new(packed: TypeKind::Date32.value.to_u64)
+
+    # The `Date64` data type (64-bit signed milliseconds since Unix epoch, whole days).
+    Date64 = new(packed: TypeKind::Date64.value.to_u64)
+
+    # Builder for `Time32` data types: 32-bit time of day in seconds or milliseconds.
+    module Time32
+      # Returns a `Time32` data type with the given `unit` (`Second` or `Millisecond`).
+      def self.new(unit : TimeUnit = TimeUnit::Millisecond) : DataType
+        DataType.time32(unit)
+      end
+    end
+
+    # Builder for `Time64` data types: 64-bit time of day in microseconds or nanoseconds.
+    module Time64
+      # Returns a `Time64` data type with the given `unit` (`Microsecond` or `Nanosecond`).
+      def self.new(unit : TimeUnit = TimeUnit::Nanosecond) : DataType
+        DataType.time64(unit)
+      end
+    end
+
+    # Builder for time-of-day data types (`Time32` for seconds/milliseconds, `Time64` for microseconds/nanoseconds).
+    module Time
+      # Returns a time-of-day data type for `unit`.
+      def self.new(unit : TimeUnit) : DataType
+        DataType.time(unit)
+      end
+    end
+
+    # Builder for `Timestamp` data types.
+    module Timestamp
+      # Returns a `Timestamp` data type with the given `unit` and optional IANA `timezone`.
+      def self.new(unit : TimeUnit = TimeUnit::Nanosecond, timezone : String? = nil) : DataType
+        DataType.timestamp(unit, timezone)
+      end
+    end
+
+    # Builder for `Duration` data types.
+    module Duration
+      # Returns a `Duration` data type measuring elapsed time in `unit`.
+      def self.new(unit : TimeUnit = TimeUnit::Nanosecond) : DataType
+        DataType.duration(unit)
+      end
+    end
+
+    # Builder for calendar/clock `Interval` data types.
+    module Interval
+      # Returns an `Interval` data type with the given `unit`.
+      def self.new(unit : IntervalUnit = IntervalUnit::MonthDayNano) : DataType
+        DataType.interval(unit)
+      end
+    end
+
+    # Builder for `List` data types.
+    module List
+      # Returns a `List` data type whose elements have `element_type` and child field `element_name`.
+      def self.new(element_type : DataType, element_name : String = "item") : DataType
+        DataType.list(element_type, element_name)
+      end
+
+      # Returns a `List` data type with the given `element` field.
+      def self.new(element : Field) : DataType
+        DataType.list(element)
+      end
+    end
+
+    # Builder for `ListView` data types.
+    module ListView
+      # Returns a `ListView` data type whose elements have `element_type` and child field `element_name`.
+      def self.new(element_type : DataType, element_name : String = "item") : DataType
+        DataType.list_view(element_type, element_name)
+      end
+
+      # Returns a `ListView` data type with the given `element` field.
+      def self.new(element : Field) : DataType
+        DataType.list_view(element)
+      end
+    end
+
+    # Builder for `FixedSizeList` data types.
+    module FixedSizeList
+      # Returns a `FixedSizeList` data type whose rows all have `size` elements.
+      def self.new(element_type : DataType, size : ::Int32, element_name : String = "item") : DataType
+        DataType.fixed_size_list(element_type, size, element_name)
+      end
+
+      # Returns a `FixedSizeList` data type with the given `element` field and `size`.
+      def self.new(element : Field, size : ::Int32) : DataType
+        DataType.fixed_size_list(element, size)
+      end
+    end
+
+    # Builder for `FixedSizeBinary` data types.
+    module FixedSizeBinary
+      # Returns a `FixedSizeBinary` data type whose values all have `byte_width` bytes.
+      def self.new(byte_width : ::Int32) : DataType
+        DataType.fixed_size_binary(byte_width)
+      end
+    end
+
+    # Builder for `Struct` data types.
+    module Struct
+      # Returns a `Struct` data type from ordered `{name, data_type}` field pairs.
+      def self.new(fields : Array({String, DataType})) : DataType
+        DataType.struct_type(fields)
+      end
+
+      # Returns a `Struct` data type from complete child `fields`.
+      def self.new(fields : Array(Field)) : DataType
+        DataType.struct_type(fields)
+      end
+    end
+
+    # Builder for `Union` data types.
+    module Union
+      # Returns a `Union` data type of `fields` with the given `mode` and optional `type_ids`.
+      def self.new(
+        fields : Array(Field),
+        mode : UnionMode = UnionMode::Sparse,
+        type_ids : Array(::Int8)? = nil,
+      ) : DataType
+        DataType.union(fields, mode, type_ids)
+      end
+    end
+
+    # Builder for `RunEndEncoded` data types.
+    module RunEndEncoded
+      # Returns a `RunEndEncoded` data type for `value_type` and `run_end_type`.
+      def self.new(value_type : DataType, run_end_type : DataType = DataType::Int32) : DataType
+        DataType.run_end_encoded(value_type, run_end_type)
+      end
+
+      # Returns a `RunEndEncoded` data type with the given `values` field and `run_end_type`.
+      def self.new(values : Field, run_end_type : DataType = DataType::Int32) : DataType
+        DataType.run_end_encoded(values, run_end_type)
+      end
+    end
+
+    # Builder for `Dictionary` data types.
+    module Dictionary
+      # Returns a `Dictionary` data type pairing an integer `index_type` with a `value_type`.
+      def self.new(
+        index_type : DataType = DataType::Int32,
+        value_type : DataType = DataType::Utf8View,
+      ) : DataType
+        DataType.dictionary(index_type, value_type)
+      end
+
+      # Returns a `Dictionary` data type whose values are described by a complete `value` field.
+      def self.new(index_type : DataType, value : Field) : DataType
+        DataType.dictionary(index_type, value)
+      end
+    end
+
+    # Builder for `Map` data types.
+    module Map
+      # Returns a `Map` data type mapping `key_type` entries to `value_type` entries.
+      def self.new(
+        key_type : DataType,
+        value_type : DataType,
+        key_name : String = "key",
+        value_name : String = "value",
+        keys_sorted : Bool = false,
+      ) : DataType
+        DataType.map(key_type, value_type, key_name, value_name, keys_sorted)
+      end
+
+      # Returns a `Map` data type from complete `key` and `value` fields.
+      def self.new(key : Field, value : Field, keys_sorted : Bool = false) : DataType
+        DataType.map(key, value, keys_sorted)
+      end
+    end
+
+    {% for spec in [{32, 9}, {64, 18}, {128, 38}, {256, 76}] %}
+      # Builder for fixed-precision `Decimal{{spec[0]}}` data types.
+      module Decimal{{spec[0]}}
+        # Returns a `Decimal{{spec[0]}}(precision, scale)` data type with `precision` in `1..{{spec[1]}}`.
+        def self.new(precision : Int = {{spec[1]}}, scale : Int = 0) : DataType
+          DataType.decimal{{spec[0]}}(precision, scale)
+        end
+      end
+    {% end %}
+
+    # Builder for decimal data types (`Decimal128` for `precision <= 38`, `Decimal256` above).
+    module Decimal
+      # Returns the narrowest of `Decimal128` and `Decimal256` holding `precision` digits.
+      def self.new(precision : Int, scale : Int = 0) : DataType
+        DataType.decimal(precision, scale)
+      end
     end
 
     # Returns the logical `TypeKind` discriminant of this data type.
@@ -336,25 +577,25 @@ module Arrow
     end
 
     # Returns the child field at `index`, raising `TypeError` if this type has none there.
-    def child_field(index : Int32 = 0) : Field
+    def child_field(index : ::Int32 = 0) : Field
       child_fields.try(&.[index]?) || raise TypeError.new("DataType #{self} has no child field #{index}")
     end
 
     # Returns the byte width of a `FixedSizeBinary` or the list size of a `FixedSizeList`, or `nil`.
-    def fixed_size : Int32?
+    def fixed_size : ::Int32?
       k = kind
       (k.fixed_size_binary? || k.fixed_size_list?) ? (@packed >> 32).to_u32!.to_i32! : nil
     end
 
     # Returns the byte width of a `FixedSizeBinary` type, raising `TypeError` otherwise.
-    def fixed_byte_width : Int32
+    def fixed_byte_width : ::Int32
       size = fixed_size
       raise TypeError.new("DataType #{self} is not a FixedSizeBinary") unless size && fixed_size_binary?
       size
     end
 
     # Returns the list size of a `FixedSizeList` type, raising `TypeError` otherwise.
-    def fixed_list_size : Int32
+    def fixed_list_size : ::Int32
       size = fixed_size
       raise TypeError.new("DataType #{self} is not a FixedSizeList") unless size && fixed_size_list?
       size
@@ -367,19 +608,19 @@ module Arrow
 
     # Returns the type id of each `Union` member, in `#child_fields` order, or `nil`.
     # Do not modify the returned array.
-    def union_type_ids : Array(Int8)?
+    def union_type_ids : Array(::Int8)?
       @extra.try(&.type_ids)
     end
 
     # Returns the precision of decimal types, or `nil` otherwise.
     @[AlwaysInline]
-    def precision : UInt8?
+    def precision : ::UInt8?
       (((@packed >> 8) & FLAG_PRECISION.to_u64) != 0_u64) ? ((@packed >> 24) & 0xFF_u64).to_u8 : nil
     end
 
     # Returns the scale of decimal types, or `nil` otherwise. It may be negative or exceed the precision.
     @[AlwaysInline]
-    def scale : Int8?
+    def scale : ::Int8?
       (((@packed >> 8) & FLAG_SCALE.to_u64) != 0_u64) ? ((@packed >> 32) & 0xFF_u64).to_u8.to_i8! : nil
     end
 
@@ -398,107 +639,107 @@ module Arrow
     # Returns the `Null` logical data type (all values are null).
     @[AlwaysInline]
     def self.null : DataType
-      new(packed: TypeKind::Null.value.to_u64)
+      Null
     end
 
     # Returns the bit-packed `Boolean` logical data type.
     @[AlwaysInline]
     def self.boolean : DataType
-      new(packed: TypeKind::Boolean.value.to_u64)
+      Boolean
     end
 
     # Returns the signed 8-bit integer (`Int8`) data type.
     @[AlwaysInline]
     def self.int8 : DataType
-      new(packed: TypeKind::Int8.value.to_u64)
+      Int8
     end
 
     # Returns the signed 16-bit integer (`Int16`) data type.
     @[AlwaysInline]
     def self.int16 : DataType
-      new(packed: TypeKind::Int16.value.to_u64)
+      Int16
     end
 
     # Returns the signed 32-bit integer (`Int32`) data type.
     @[AlwaysInline]
     def self.int32 : DataType
-      new(packed: TypeKind::Int32.value.to_u64)
+      Int32
     end
 
     # Returns the signed 64-bit integer (`Int64`) data type.
     @[AlwaysInline]
     def self.int64 : DataType
-      new(packed: TypeKind::Int64.value.to_u64)
+      Int64
     end
 
     # Returns the unsigned 8-bit integer (`UInt8`) data type.
     @[AlwaysInline]
     def self.uint8 : DataType
-      new(packed: TypeKind::UInt8.value.to_u64)
+      UInt8
     end
 
     # Returns the unsigned 16-bit integer (`UInt16`) data type.
     @[AlwaysInline]
     def self.uint16 : DataType
-      new(packed: TypeKind::UInt16.value.to_u64)
+      UInt16
     end
 
     # Returns the unsigned 32-bit integer (`UInt32`) data type.
     @[AlwaysInline]
     def self.uint32 : DataType
-      new(packed: TypeKind::UInt32.value.to_u64)
+      UInt32
     end
 
     # Returns the unsigned 64-bit integer (`UInt64`) data type.
     @[AlwaysInline]
     def self.uint64 : DataType
-      new(packed: TypeKind::UInt64.value.to_u64)
+      UInt64
     end
 
     # Returns the 32-bit IEEE 754 floating-point (`Float32`) data type.
     @[AlwaysInline]
     def self.float32 : DataType
-      new(packed: TypeKind::Float32.value.to_u64)
+      Float32
     end
 
     # Returns the 64-bit IEEE 754 floating-point (`Float64`) data type.
     @[AlwaysInline]
     def self.float64 : DataType
-      new(packed: TypeKind::Float64.value.to_u64)
+      Float64
     end
 
     # Returns the 16-bit IEEE 754 floating-point (`Float16`) data type.
     def self.float16 : DataType
-      new(packed: TypeKind::Float16.value.to_u64)
+      Float16
     end
 
     # Alias for `.utf8_view` (Arrow German-style UTF-8 string view).
     @[AlwaysInline]
     def self.utf8 : DataType
-      new(packed: TypeKind::Utf8View.value.to_u64)
+      Utf8
     end
 
     # Returns the Arrow `Utf8View` (German-style string view) data type.
     @[AlwaysInline]
     def self.utf8_view : DataType
-      new(packed: TypeKind::Utf8View.value.to_u64)
+      Utf8View
     end
 
     # Returns the Arrow `BinaryView` (German-style binary view) data type.
     @[AlwaysInline]
     def self.binary_view : DataType
-      new(packed: TypeKind::BinaryView.value.to_u64)
+      BinaryView
     end
 
     # Returns the `Date32` data type (32-bit signed days since Unix epoch).
     @[AlwaysInline]
     def self.date32 : DataType
-      new(packed: TypeKind::Date32.value.to_u64)
+      Date32
     end
 
     # Returns the `Date64` data type (64-bit signed milliseconds since Unix epoch, whole days).
     def self.date64 : DataType
-      new(packed: TypeKind::Date64.value.to_u64)
+      Date64
     end
 
     # Returns a `Time32` data type: 32-bit time of day in seconds or milliseconds.
@@ -559,18 +800,18 @@ module Arrow
     end
 
     # Returns a `FixedSizeList` data type whose rows all have `size` elements.
-    def self.fixed_size_list(element_type : DataType, size : Int32, element_name : String = "item") : DataType
+    def self.fixed_size_list(element_type : DataType, size : ::Int32, element_name : String = "item") : DataType
       fixed_size_list(Field.new(element_name, element_type), size)
     end
 
     # Returns a `FixedSizeList` data type with the given `element` field.
-    def self.fixed_size_list(element : Field, size : Int32) : DataType
+    def self.fixed_size_list(element : Field, size : ::Int32) : DataType
       raise ArgumentError.new("Negative FixedSizeList size: #{size}") if size < 0
       new(TypeKind::FixedSizeList, child_fields: [element], fixed_size: size)
     end
 
     # Returns a `FixedSizeBinary` data type whose values all have `byte_width` bytes.
-    def self.fixed_size_binary(byte_width : Int32) : DataType
+    def self.fixed_size_binary(byte_width : ::Int32) : DataType
       raise ArgumentError.new("Negative FixedSizeBinary width: #{byte_width}") if byte_width < 0
       new(TypeKind::FixedSizeBinary, fixed_size: byte_width)
     end
@@ -592,7 +833,7 @@ module Arrow
     def self.union(
       fields : Array(Field),
       mode : UnionMode = UnionMode::Sparse,
-      type_ids : Array(Int8)? = nil,
+      type_ids : Array(::Int8)? = nil,
     ) : DataType
       raise ArgumentError.new("Union has #{fields.size} fields, at most 128 are possible") if fields.size > 128
       if ids = type_ids
@@ -671,7 +912,7 @@ module Arrow
         unless precision >= 1 && precision <= {{spec[1]}}
           raise ArgumentError.new("Decimal{{spec[0]}} precision must be in 1..{{spec[1]}}, got #{precision}")
         end
-        unless scale >= Int8::MIN && scale <= Int8::MAX
+        unless scale >= ::Int8::MIN && scale <= ::Int8::MAX
           raise ArgumentError.new("Decimal{{spec[0]}} scale must be in -128..127, got #{scale}")
         end
         new(TypeKind::Decimal{{spec[0]}}, precision: precision.to_u8, scale: scale.to_i8)
@@ -936,7 +1177,7 @@ module Arrow
     end
 
     # Returns the precision of a decimal type, raising `TypeError` otherwise.
-    def decimal_precision : UInt8
+    def decimal_precision : ::UInt8
       unless decimal? && (p = precision)
         raise TypeError.new("DataType #{self} is not a decimal")
       end
@@ -944,7 +1185,7 @@ module Arrow
     end
 
     # Returns the scale of a decimal type, raising `TypeError` otherwise.
-    def decimal_scale : Int8
+    def decimal_scale : ::Int8
       unless decimal? && (s = scale)
         raise TypeError.new("DataType #{self} is not a decimal")
       end
@@ -953,7 +1194,7 @@ module Arrow
 
     # Returns the fixed byte width for primitive/temporal/decimal/interval types,
     # or `nil` for variable-width or nested types, and for `FixedSizeBinary` (see `#fixed_size`).
-    def primitive_byte_width : Int32?
+    def primitive_byte_width : ::Int32?
       case kind
       when .int8?, .uint8?                                                                        then 1
       when .int16?, .uint16?, .float16?                                                           then 2

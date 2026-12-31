@@ -6,7 +6,7 @@ module Arrow
   # schema type serves both raw columnar batches and multi-table SQL plans.
   #
   # ```
-  # field = Arrow::Field.new("amount", Arrow::DataType.float64, nullable: false, qualifier: "orders")
+  # field = Arrow::Field.new("amount", Arrow::DataType::Float64, nullable: false, qualifier: "orders")
   # field.qualified_name # => "orders.amount"
   # ```
   struct Field
@@ -132,8 +132,8 @@ module Arrow
   #
   # ```
   # schema = Arrow::Schema.new([
-  #   Arrow::Field.new("id", Arrow::DataType.int64, nullable: false),
-  #   Arrow::Field.new("region", Arrow::DataType.utf8_view),
+  #   Arrow::Field.new("id", Arrow::DataType::Int64, nullable: false),
+  #   Arrow::Field.new("region", Arrow::DataType::Utf8View),
   # ])
   # schema.index_of("region")        # => 1
   # schema.project([0]).column_names # => ["id"]

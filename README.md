@@ -27,11 +27,11 @@ dependencies:
 require "arrow-schema"
 
 schema = Arrow::Schema.new([
-  Arrow::Field.new("id", Arrow::DataType.int64, nullable: false),
-  Arrow::Field.new("name", Arrow::DataType.utf8_view, nullable: true),
-  Arrow::Field.new("price", Arrow::DataType.decimal128(12, 2), nullable: false),
-  Arrow::Field.new("created_at", Arrow::DataType.timestamp(Arrow::TimeUnit::Microsecond, "UTC")),
-  Arrow::Field.new("tags", Arrow::DataType.list(Arrow::DataType.utf8_view)),
+  Arrow::Field.new("id", Arrow::DataType::Int64, nullable: false),
+  Arrow::Field.new("name", Arrow::DataType::Utf8View, nullable: true),
+  Arrow::Field.new("price", Arrow::DataType::Decimal128.new(12, 2), nullable: false),
+  Arrow::Field.new("created_at", Arrow::DataType::Timestamp.new(:microsecond, "UTC")),
+  Arrow::Field.new("tags", Arrow::DataType::List.new(Arrow::DataType::Utf8View)),
 ])
 
 puts schema.size               # => 5
@@ -45,14 +45,14 @@ puts projected.column_names    # => ["id", "price"]
 ### Nested types
 
 ```crystal
-element = Arrow::Field.new("element", Arrow::DataType.float32, nullable: false)
-vector = Arrow::DataType.fixed_size_list(element, 768)
+element = Arrow::Field.new("element", Arrow::DataType::Float32, nullable: false)
+vector = Arrow::DataType::FixedSizeList.new(element, 768)
 puts vector                       # => FixedSizeList<element: Float32 not null, 768>
 puts vector.child_field.nullable? # => false
 
-event = Arrow::DataType.union([
-  Arrow::Field.new("click", Arrow::DataType.int64),
-  Arrow::Field.new("text", Arrow::DataType.utf8),
+event = Arrow::DataType::Union.new([
+  Arrow::Field.new("click", Arrow::DataType::Int64),
+  Arrow::Field.new("text", Arrow::DataType::Utf8),
 ], Arrow::UnionMode::Dense)
 puts event.union_type_ids # => [0, 1]
 ```
